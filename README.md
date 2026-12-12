@@ -10,8 +10,11 @@ Small assistant for a Zotero library.
 1. `cp config.example.toml config.toml` and set `library_id`.
 1. `uv run ra secrets set zotero_api_key` (hidden prompt, stored in the keychain).
 1. `uv run ra check`, then `uv run ra list "Reading list"` or `ra stats "Reading list"`.
-1. `uv run ra enrich "Reading list"` shows missing metadata it could fill. It writes
-   nothing. DOIs, arXiv IDs and titles are sent to Crossref and arXiv.
+1. `uv run ra enrich "Reading list"` shows missing metadata it could fill. DOIs,
+   arXiv IDs and titles are sent to Crossref and arXiv.
+1. To write the proposals, give the Zotero key write access and add `--apply`. Try it
+   on a test collection first. Every change is logged to `enrich-changes.log`; only
+   empty fields are filled, so clearing them undoes it.
 
 ## If a secret leaks
 

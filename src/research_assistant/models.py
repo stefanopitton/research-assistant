@@ -20,6 +20,8 @@ class Paper:
     # Only the metadata fields that exist for this item type; "" means missing.
     fields: dict[str, str] = field(default_factory=dict)
     identifiers: str = ""  # free text that may hold a DOI or arXiv ID
+    version: int = 0  # Zotero item version, to detect concurrent edits
+    creators: tuple[dict, ...] = ()  # as stored, kept when authors are added
 
     def missing_fields(self) -> list[str]:
         missing = [name for name, value in self.fields.items() if not value]

@@ -44,7 +44,7 @@ def test_api_errors_do_not_leak_details():
     assert caught.value.__suppress_context__
 
 
-def test_read_only_personal_key_is_accepted():
+def test_personal_key_is_accepted():
     info = {"userID": 1, "access": {"user": {"library": True}}}
     assert permission_warnings(info, 1) == []
 
@@ -54,4 +54,4 @@ def test_excess_permissions_are_reported():
         "userID": 2,
         "access": {"user": {"library": True, "write": True}, "groups": {"all": {}}},
     }
-    assert len(permission_warnings(info, 1)) == 3
+    assert len(permission_warnings(info, 1)) == 2

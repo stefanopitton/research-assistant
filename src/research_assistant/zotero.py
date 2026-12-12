@@ -5,7 +5,7 @@ from typing import Any
 import httpx2
 from pydantic import SecretStr
 from pyzotero import zotero
-from pyzotero.errors import PyZoteroError
+from pyzotero.errors import PreConditionFailedError, PyZoteroError
 
 from research_assistant.models import Paper
 
@@ -30,7 +30,7 @@ class ZoteroError(Exception):
 
 
 class ZoteroLibrary:
-    """Read access to a personal library. `client` is a pyzotero Zotero object."""
+    """A personal library. `client` is a pyzotero Zotero object."""
 
     def __init__(self, client: Any) -> None:
         self._client = client
@@ -46,6 +46,22 @@ class ZoteroLibrary:
         return [
             _to_paper(item["data"]) for item in items if item["data"]["itemType"] not in NOT_PAPERS
         ]
+
+    def update(self, paper: Paper, changes: dict[str, str], authors: list[tuple[str, str]]) -> None:
+        """Patch one item. Rejected if it was edited since it was read."""
+        payload: dict[str, Any] = {"key": paper.key, "version": paper.version, **changes}
+        if authors:
+            # The creators list is replaced as a whole, so send the existing ones too.
+            payload["creators"] = [*paper.creators] + [
+                {"creatorType": "author", "firstName": first, "lastName": last}
+                for first, last in authors
+            ]
+        try:
+            self._client.update_item(payload)
+        except PreConditionFailedError:
+            raise ZoteroError("changed in Zotero since it was read; run again") from None
+        except (PyZoteroError, httpx2.HTTPError) as error:
+            raise ZoteroError(f"Zotero rejected the update: {type(error).__name__}") from None
 
     def _collection_key(self, name: str) -> str:
         collections = self._fetch_all(lambda: self._client.collections())
@@ -80,6 +96,8 @@ def _to_paper(data: dict) -> Paper:
         # Zotero sends every field valid for the item type, empty or not.
         fields={name: str(data[name]).strip() for name in METADATA_FIELDS if name in data},
         identifiers=f"{data.get('extra', '')} {data.get('archiveID', '')}".strip(),
+        version=data.get("version", 0),
+        creators=tuple(data.get("creators", [])),
     )
 
 
@@ -109,8 +127,6 @@ def permission_warnings(info: dict, library_id: int) -> list[str]:
         warnings.append(f"library_id in the config should be {info.get('userID')}.")
     if not user.get("library"):
         warnings.append("The key cannot read your library.")
-    if user.get("write"):
-        warnings.append("The key has write access. Use a read-only key for now.")
     if access.get("groups"):
         warnings.append("The key can access group libraries. Remove that access.")
     return warnings

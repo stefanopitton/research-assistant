@@ -6,6 +6,7 @@ from typing import NoReturn
 import typer
 
 from research_assistant import secrets
+from research_assistant.apply import apply
 from research_assistant.config import Config, ConfigError, load_config
 from research_assistant.enrich import propose
 from research_assistant.metadata.arxiv import Arxiv
@@ -63,7 +64,10 @@ def check(config_path: Path = ConfigOption) -> None:
         typer.echo(f"Warning: {warning}")
     if warnings:
         raise typer.Exit(1)
-    typer.echo("OK: the key is read-only and limited to your personal library.")
+    if info.get("access", {}).get("user", {}).get("write"):
+        typer.echo("OK: personal library only, with write access (needed for enrich --apply).")
+    else:
+        typer.echo("OK: personal library only, read-only.")
 
 
 def _clean(text: str) -> str:
@@ -71,12 +75,20 @@ def _clean(text: str) -> str:
     return "".join(c for c in text if c.isprintable())
 
 
-def _papers(collection: str, config_path: Path) -> list[Paper]:
+def _library(config_path: Path) -> ZoteroLibrary:
     config = _config(config_path)
     try:
-        library = ZoteroLibrary.connect(config.zotero.library_id, secrets.load("zotero_api_key"))
-        return library.list_papers(collection)
-    except (secrets.SecretError, ZoteroError) as error:
+        return ZoteroLibrary.connect(config.zotero.library_id, secrets.load("zotero_api_key"))
+    except secrets.SecretError as error:
+        _fail(error)
+
+
+def _papers(
+    collection: str, config_path: Path, library: ZoteroLibrary | None = None
+) -> list[Paper]:
+    try:
+        return (library or _library(config_path)).list_papers(collection)
+    except ZoteroError as error:
         _fail(error)
 
 
@@ -106,9 +118,15 @@ def stats(collection: str, config_path: Path = ConfigOption) -> None:
 
 
 @app.command()
-def enrich(collection: str, config_path: Path = ConfigOption) -> None:
-    """Propose missing metadata. Nothing is written to Zotero."""
-    proposals = propose(_papers(collection, config_path), Crossref(), Arxiv())
+def enrich(
+    collection: str,
+    config_path: Path = ConfigOption,
+    write: bool = typer.Option(False, "--apply", help="Write the proposals to Zotero."),
+) -> None:
+    """Fill missing metadata. Without --apply, only show the proposals."""
+    library = _library(config_path)
+    papers = _papers(collection, config_path, library)
+    proposals = propose(papers, Crossref(), Arxiv())
     for proposal in proposals:
         typer.echo(f"\n{proposal.paper.key}  {_clean(proposal.paper.title)}")
         if proposal.skipped:
@@ -122,4 +140,18 @@ def enrich(collection: str, config_path: Path = ConfigOption) -> None:
             shown = value if len(value) <= 100 else value[:97] + "..."
             typer.echo(f"  {name}: {_clean(shown)}")
     found = sum(1 for p in proposals if not p.skipped)
-    typer.echo(f"\n{found} of {len(proposals)} incomplete papers have proposals. Nothing written.")
+    typer.echo(f"\n{found} of {len(proposals)} incomplete papers have proposals.")
+    if not write:
+        typer.echo("Nothing written. Use --apply to write them.")
+        return
+    log_path = config_path.parent / "enrich-changes.log"
+    try:
+        results = apply(proposals, library, log_path)
+    except OSError as error:
+        _fail(error)
+    failed = [(p, message) for p, message in results if message]
+    for proposal, message in failed:
+        typer.echo(f"{proposal.paper.key}: {message}", err=True)
+    typer.echo(f"Updated {len(results) - len(failed)} items. Changes logged in {log_path}.")
+    if failed:
+        raise typer.Exit(1)
