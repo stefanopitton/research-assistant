@@ -5,6 +5,7 @@ description = "Small, safe assistant for a Zotero library"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "defusedxml>=0.7.1",
     "httpx2>=2.18.0",
     "keyring>=25",
     "pydantic>=2",

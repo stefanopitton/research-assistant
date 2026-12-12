@@ -8,7 +8,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-05T11:04:45.279738Z"
+exclude-newer = "2026-12-05T12:05:42.88016Z"
 exclude-newer-span = "P7D"
 
 [[package]]
@@ -1095,6 +1095,7 @@ name = "research-assistant"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "defusedxml" },
     { name = "httpx2" },
     { name = "keyring" },
     { name = "pydantic" },
@@ -1112,6 +1113,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "defusedxml", specifier = ">=0.7.1" },
     { name = "httpx2", specifier = ">=2.18.0" },
     { name = "keyring", specifier = ">=25" },
     { name = "pydantic", specifier = ">=2" },

@@ -79,6 +79,7 @@ def _to_paper(data: dict) -> Paper:
         authors=authors,
         # Zotero sends every field valid for the item type, empty or not.
         fields={name: str(data[name]).strip() for name in METADATA_FIELDS if name in data},
+        identifiers=f"{data.get('extra', '')} {data.get('archiveID', '')}".strip(),
     )
 
 

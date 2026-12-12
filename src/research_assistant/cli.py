@@ -7,6 +7,9 @@ import typer
 
 from research_assistant import secrets
 from research_assistant.config import Config, ConfigError, load_config
+from research_assistant.enrich import propose
+from research_assistant.metadata.arxiv import Arxiv
+from research_assistant.metadata.crossref import Crossref
 from research_assistant.models import Paper
 from research_assistant.stats import collection_stats
 from research_assistant.zotero import (
@@ -63,6 +66,11 @@ def check(config_path: Path = ConfigOption) -> None:
     typer.echo("OK: the key is read-only and limited to your personal library.")
 
 
+def _clean(text: str) -> str:
+    """External data: drop terminal control characters."""
+    return "".join(c for c in text if c.isprintable())
+
+
 def _papers(collection: str, config_path: Path) -> list[Paper]:
     config = _config(config_path)
     try:
@@ -77,9 +85,7 @@ def list_papers(collection: str, config_path: Path = ConfigOption) -> None:
     """List the papers in a collection."""
     papers = _papers(collection, config_path)
     for paper in papers:
-        # Titles are external data: drop terminal control characters.
-        title = "".join(c for c in paper.title if c.isprintable())
-        typer.echo(f"{paper.key}  {paper.item_type:<18} {title}")
+        typer.echo(f"{paper.key}  {paper.item_type:<18} {_clean(paper.title)}")
     typer.echo(f"\n{len(papers)} papers")
 
 
@@ -97,3 +103,23 @@ def stats(collection: str, config_path: Path = ConfigOption) -> None:
         typer.echo(f"\n{heading}:")
         for name, count in counts.items():
             typer.echo(f"  {name:<20} {count}")
+
+
+@app.command()
+def enrich(collection: str, config_path: Path = ConfigOption) -> None:
+    """Propose missing metadata. Nothing is written to Zotero."""
+    proposals = propose(_papers(collection, config_path), Crossref(), Arxiv())
+    for proposal in proposals:
+        typer.echo(f"\n{proposal.paper.key}  {_clean(proposal.paper.title)}")
+        if proposal.skipped:
+            typer.echo(f"  skipped: {proposal.skipped}")
+            continue
+        typer.echo(f"  source: {proposal.source}")
+        if proposal.authors:
+            names = "; ".join(f"{a.first} {a.last}".strip() for a in proposal.authors)
+            typer.echo(f"  authors: {_clean(names)}")
+        for name, value in proposal.changes.items():
+            shown = value if len(value) <= 100 else value[:97] + "..."
+            typer.echo(f"  {name}: {_clean(shown)}")
+    found = sum(1 for p in proposals if not p.skipped)
+    typer.echo(f"\n{found} of {len(proposals)} incomplete papers have proposals. Nothing written.")
