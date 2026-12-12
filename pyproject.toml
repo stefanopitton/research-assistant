@@ -1,0 +1,40 @@
+[project]
+name = "research-assistant"
+version = "0.1.0"
+description = "Small, safe assistant for a Zotero library"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx2>=2.18.0",
+    "keyring>=25",
+    "pydantic>=2",
+    "pyzotero>=1.6",
+    "typer>=0.12",
+]
+
+[project.scripts]
+ra = "research_assistant.cli:app"
+
+[dependency-groups]
+dev = ["pip-audit", "pre-commit", "pytest", "ruff"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+# Supply-chain guard: ignore releases younger than a week.
+exclude-newer = "7 days"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "S", "UP"]
+ignore = ["B008"]  # typer declares options in argument defaults
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
