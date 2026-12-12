@@ -7,6 +7,8 @@ import typer
 
 from research_assistant import secrets
 from research_assistant.config import Config, ConfigError, load_config
+from research_assistant.models import Paper
+from research_assistant.stats import collection_stats
 from research_assistant.zotero import (
     ZoteroError,
     ZoteroLibrary,
@@ -61,17 +63,37 @@ def check(config_path: Path = ConfigOption) -> None:
     typer.echo("OK: the key is read-only and limited to your personal library.")
 
 
-@app.command("list")
-def list_papers(collection: str, config_path: Path = ConfigOption) -> None:
-    """List the papers in a collection."""
+def _papers(collection: str, config_path: Path) -> list[Paper]:
     config = _config(config_path)
     try:
         library = ZoteroLibrary.connect(config.zotero.library_id, secrets.load("zotero_api_key"))
-        papers = library.list_papers(collection)
+        return library.list_papers(collection)
     except (secrets.SecretError, ZoteroError) as error:
         _fail(error)
+
+
+@app.command("list")
+def list_papers(collection: str, config_path: Path = ConfigOption) -> None:
+    """List the papers in a collection."""
+    papers = _papers(collection, config_path)
     for paper in papers:
         # Titles are external data: drop terminal control characters.
         title = "".join(c for c in paper.title if c.isprintable())
         typer.echo(f"{paper.key}  {paper.item_type:<18} {title}")
     typer.echo(f"\n{len(papers)} papers")
+
+
+@app.command()
+def stats(collection: str, config_path: Path = ConfigOption) -> None:
+    """Show statistics about a collection."""
+    result = collection_stats(_papers(collection, config_path))
+    typer.echo(f"Papers: {result.total}")
+    typer.echo(f"Added in the last 30 days: {result.added_recently}")
+    for heading, counts in (
+        ("By type", result.by_type),
+        ("By year", result.by_year),
+        ("Missing metadata", result.missing),
+    ):
+        typer.echo(f"\n{heading}:")
+        for name, count in counts.items():
+            typer.echo(f"  {name:<20} {count}")
