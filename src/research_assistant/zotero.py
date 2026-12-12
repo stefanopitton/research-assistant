@@ -11,6 +11,18 @@ from research_assistant.models import Paper
 
 API = "https://api.zotero.org"
 NOT_PAPERS = {"attachment", "note", "annotation"}
+METADATA_FIELDS = (
+    "date",
+    "abstractNote",
+    "DOI",
+    "publicationTitle",
+    "proceedingsTitle",
+    "bookTitle",
+    "volume",
+    "issue",
+    "pages",
+    "url",
+)
 
 
 class ZoteroError(Exception):
@@ -32,13 +44,7 @@ class ZoteroLibrary:
         key = self._collection_key(collection_name)
         items = self._fetch_all(lambda: self._client.collection_items_top(key))
         return [
-            Paper(
-                key=item["data"]["key"],
-                item_type=item["data"]["itemType"],
-                title=item["data"].get("title", ""),
-            )
-            for item in items
-            if item["data"]["itemType"] not in NOT_PAPERS
+            _to_paper(item["data"]) for item in items if item["data"]["itemType"] not in NOT_PAPERS
         ]
 
     def _collection_key(self, name: str) -> str:
@@ -56,6 +62,24 @@ class ZoteroLibrary:
         except (PyZoteroError, httpx2.HTTPError) as error:
             # The original message holds URLs and response bodies; keep only the type.
             raise ZoteroError(f"Zotero request failed: {type(error).__name__}") from None
+
+
+def _to_paper(data: dict) -> Paper:
+    authors = tuple(
+        creator.get("name")
+        or f"{creator.get('firstName', '')} {creator.get('lastName', '')}".strip()
+        for creator in data.get("creators", [])
+        if creator.get("creatorType") == "author"
+    )
+    return Paper(
+        key=data["key"],
+        item_type=data["itemType"],
+        title=data.get("title", ""),
+        date_added=data.get("dateAdded", ""),
+        authors=authors,
+        # Zotero sends every field valid for the item type, empty or not.
+        fields={name: str(data[name]).strip() for name in METADATA_FIELDS if name in data},
+    )
 
 
 def key_permissions(api_key: SecretStr) -> dict:

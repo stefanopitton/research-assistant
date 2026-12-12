@@ -9,7 +9,7 @@ Small assistant for a Zotero library.
 1. `uv sync`
 1. `cp config.example.toml config.toml` and set `library_id`.
 1. `uv run ra secrets set zotero_api_key` (hidden prompt, stored in the keychain).
-1. `uv run ra check`, then `uv run ra list "Reading list"`.
+1. `uv run ra check`, then `uv run ra list "Reading list"` or `ra stats "Reading list"`.
 
 ## If a secret leaks
 
