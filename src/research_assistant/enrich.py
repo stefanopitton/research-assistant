@@ -18,6 +18,21 @@ ARXIV_IN_TEXT = re.compile(
 VENUE_FIELDS = ("publicationTitle", "proceedingsTitle", "bookTitle")
 # Safe to copy even when the record is another version (preprint or published).
 VERSION_INDEPENDENT = {"abstractNote"}
+# Item types where "author" is a valid creator type.
+TAKES_AUTHORS = {
+    "book",
+    "bookSection",
+    "conferencePaper",
+    "document",
+    "journalArticle",
+    "magazineArticle",
+    "manuscript",
+    "newspaperArticle",
+    "preprint",
+    "report",
+    "thesis",
+    "webpage",
+}
 
 
 @dataclass(frozen=True)
@@ -54,7 +69,8 @@ def _propose_one(paper: Paper, crossref: MetadataProvider, arxiv: MetadataProvid
         for name, current in paper.fields.items()
         if not current and values.get(name) and (same_version or name in VERSION_INDEPENDENT)
     }
-    authors = () if paper.authors else record.authors
+    takes_authors = paper.item_type in TAKES_AUTHORS and not paper.authors
+    authors = record.authors if takes_authors else ()
     if not changes and not authors:
         return Proposal(paper, source=record.source, skipped="source has nothing new")
     return Proposal(paper, changes, authors, record.source)
