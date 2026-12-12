@@ -1,0 +1,5 @@
+# Copy to config.toml. Never put keys or passwords in this file.
+
+[zotero]
+# Your numeric user ID, shown on https://www.zotero.org/settings/keys
+library_id = 1234567

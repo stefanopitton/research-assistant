@@ -1,0 +1,77 @@
+"""Command line entry points."""
+
+from pathlib import Path
+from typing import NoReturn
+
+import typer
+
+from research_assistant import secrets
+from research_assistant.config import Config, ConfigError, load_config
+from research_assistant.zotero import (
+    ZoteroError,
+    ZoteroLibrary,
+    key_permissions,
+    permission_warnings,
+)
+
+# Tracebacks with local variables could print secrets.
+app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
+secrets_app = typer.Typer(no_args_is_help=True, help="Manage credentials.")
+app.add_typer(secrets_app, name="secrets")
+
+ConfigOption = typer.Option(Path("config.toml"), "--config", envvar="RA_CONFIG")
+
+
+def _fail(error: Exception) -> NoReturn:
+    typer.echo(f"Error: {error}", err=True)
+    raise typer.Exit(1)
+
+
+def _config(path: Path) -> Config:
+    try:
+        return load_config(path)
+    except ConfigError as error:
+        _fail(error)
+
+
+@secrets_app.command("set")
+def set_secret(name: str) -> None:
+    """Store a secret in the OS keychain, typed at a hidden prompt."""
+    value = typer.prompt(name, hide_input=True)
+    try:
+        secrets.store(name, value)
+    except secrets.SecretError as error:
+        _fail(error)
+    typer.echo(f"Stored {name}.")
+
+
+@app.command()
+def check(config_path: Path = ConfigOption) -> None:
+    """Verify the config and the Zotero key permissions."""
+    config = _config(config_path)
+    try:
+        info = key_permissions(secrets.load("zotero_api_key"))
+    except (secrets.SecretError, ZoteroError) as error:
+        _fail(error)
+    warnings = permission_warnings(info, config.zotero.library_id)
+    for warning in warnings:
+        typer.echo(f"Warning: {warning}")
+    if warnings:
+        raise typer.Exit(1)
+    typer.echo("OK: the key is read-only and limited to your personal library.")
+
+
+@app.command("list")
+def list_papers(collection: str, config_path: Path = ConfigOption) -> None:
+    """List the papers in a collection."""
+    config = _config(config_path)
+    try:
+        library = ZoteroLibrary.connect(config.zotero.library_id, secrets.load("zotero_api_key"))
+        papers = library.list_papers(collection)
+    except (secrets.SecretError, ZoteroError) as error:
+        _fail(error)
+    for paper in papers:
+        # Titles are external data: drop terminal control characters.
+        title = "".join(c for c in paper.title if c.isprintable())
+        typer.echo(f"{paper.key}  {paper.item_type:<18} {title}")
+    typer.echo(f"\n{len(papers)} papers")
